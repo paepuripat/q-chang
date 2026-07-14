@@ -1,11 +1,16 @@
 <style>
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
     font-family: 'Segoe UI', Tahoma, sans-serif;
     margin: 0;
     padding: 16px;
+    padding-bottom: 32px;
     background: #faf9f7;
     color: #222;
+    max-width: 480px;
+    margin-left: auto;
+    margin-right: auto;
   }
   header h1 {
     font-size: 1.25rem;
@@ -16,9 +21,11 @@
     gap: 8px;
     overflow-x: auto;
     padding-bottom: 8px;
+    -webkit-overflow-scrolling: touch;
   }
   .date-chip {
     flex: 0 0 auto;
+    min-height: 44px;
     padding: 10px 14px;
     border: 1px solid #ccc;
     border-radius: 8px;
@@ -37,8 +44,10 @@
     grid-template-columns: repeat(2, 1fr);
     gap: 8px;
     margin-top: 20px;
+    min-height: 220px;
   }
   .slot-btn {
+    min-height: 48px;
     padding: 14px;
     border-radius: 8px;
     border: 1px solid #ccc;
@@ -55,6 +64,7 @@
     margin-top: 12px;
     color: #666;
     font-size: 0.9rem;
+    min-height: 1.2em;
   }
   #bookingView, #successView {
     display: none;
@@ -62,21 +72,29 @@
   }
   #bookingView label {
     display: block;
-    margin-top: 12px;
+    margin-top: 14px;
     font-size: 0.9rem;
   }
   #bookingView input, #bookingView textarea {
     width: 100%;
-    padding: 10px;
+    padding: 12px;
     margin-top: 4px;
     border: 1px solid #ccc;
     border-radius: 8px;
-    font-size: 1rem;
+    font-size: 16px; /* 16px+ prevents iOS auto-zoom on focus */
     font-family: inherit;
   }
+  .field-hint {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.8rem;
+    color: #888;
+    font-weight: normal;
+  }
   .btn-primary {
-    margin-top: 16px;
+    margin-top: 20px;
     width: 100%;
+    min-height: 48px;
     padding: 14px;
     border: none;
     border-radius: 8px;
@@ -85,9 +103,14 @@
     font-size: 1rem;
     cursor: pointer;
   }
+  .btn-primary:disabled {
+    background: #999;
+    cursor: not-allowed;
+  }
   .btn-secondary {
     margin-top: 8px;
     width: 100%;
+    min-height: 44px;
     padding: 12px;
     border: 1px solid #ccc;
     border-radius: 8px;
@@ -96,16 +119,27 @@
     cursor: pointer;
   }
   #bookingSummary {
-    font-size: 0.95rem;
-    color: #444;
+    font-size: 1rem;
+    font-weight: bold;
+    color: #222;
   }
   #successView {
     text-align: center;
+    padding-top: 12px;
+  }
+  #successView p {
+    font-size: 1.1rem;
+    margin: 0;
   }
   #successRef {
-    font-size: 1.4rem;
+    font-size: 1.5rem;
     font-weight: bold;
     margin: 12px 0;
+    letter-spacing: 0.5px;
+  }
+  #successDetail {
+    color: #555;
+    margin-bottom: 8px;
   }
 </style>
 
@@ -114,7 +148,9 @@
     <h1 id="studioName">…</h1>
   </header>
 
-  <div id="dates"></div>
+  <div id="dates">
+    <span style="color:#888; font-size:0.9rem;">กำลังโหลดวันที่ว่าง...</span>
+  </div>
   <div id="status"></div>
   <div id="slots"></div>
 </div>
@@ -126,13 +162,14 @@
     <input type="text" id="inputName">
   </label>
   <label>เบอร์โทร
-    <input type="tel" id="inputPhone">
+    <input type="tel" id="inputPhone" inputmode="tel" placeholder="08X-XXX-XXXX">
+    <span class="field-hint">ใช้สำหรับติดต่อยืนยันคิวเท่านั้น</span>
   </label>
   <label>โน้ตถึงช่างภาพ (ถ้ามี)
     <textarea id="inputNote" rows="2"></textarea>
   </label>
 
-  <button class="btn-primary" onclick="submitBooking()">ยืนยันการจอง</button>
+  <button class="btn-primary" id="submitBtn" onclick="submitBooking()">ยืนยันการจอง</button>
   <button class="btn-secondary" onclick="showMainView()">ย้อนกลับ</button>
 </div>
 
@@ -145,10 +182,17 @@
 
 <script>
   var selectedDate = null;
+  var selectedLabel = null;
   var selectedTime = null;
 
   function init() {
-    google.script.run.withSuccessHandler(renderDates).getInitData();
+    google.script.run
+      .withSuccessHandler(renderDates)
+      .withFailureHandler(function () {
+        document.getElementById('dates').innerHTML =
+          '<span style="color:#c00; font-size:0.9rem;">โหลดข้อมูลไม่สำเร็จ กรุณารีเฟรชหน้านี้</span>';
+      })
+      .getInitData();
   }
 
   function renderDates(data) {
@@ -160,17 +204,20 @@
       var chip = document.createElement('button');
       chip.className = 'date-chip';
       chip.textContent = d.label;
-      chip.onclick = function () { selectDate(d.date, chip); };
+      chip.onclick = function () { selectDate(d.date, d.label, chip); };
       container.appendChild(chip);
     });
 
     if (data.dates.length > 0) {
-      selectDate(data.dates[0].date, container.firstChild);
+      selectDate(data.dates[0].date, data.dates[0].label, container.firstChild);
+    } else {
+      document.getElementById('status').textContent = 'ไม่มีวันว่างในขณะนี้';
     }
   }
 
-  function selectDate(dateStr, chipEl) {
+  function selectDate(dateStr, label, chipEl) {
     selectedDate = dateStr;
+    selectedLabel = label;
 
     var chips = document.querySelectorAll('.date-chip');
     chips.forEach(function (c) { c.classList.remove('selected'); });
@@ -178,7 +225,12 @@
 
     document.getElementById('status').textContent = 'กำลังโหลด...';
     document.getElementById('slots').innerHTML = '';
-    google.script.run.withSuccessHandler(renderSlots).getSlots(dateStr);
+    google.script.run
+      .withSuccessHandler(renderSlots)
+      .withFailureHandler(function () {
+        document.getElementById('status').textContent = 'โหลดคิวไม่สำเร็จ กรุณาลองใหม่';
+      })
+      .getSlots(dateStr);
   }
 
   function renderSlots(slots) {
@@ -199,7 +251,7 @@
 
   function openBookingForm(time) {
     selectedTime = time;
-    document.getElementById('bookingSummary').textContent = selectedDate + '  ' + time;
+    document.getElementById('bookingSummary').textContent = selectedLabel + '  ' + time + ' น.';
     document.getElementById('inputName').value = '';
     document.getElementById('inputPhone').value = '';
     document.getElementById('inputNote').value = '';
@@ -213,27 +265,48 @@
     document.getElementById('mainView').style.display = 'block';
   }
 
+  function setSubmitting(isSubmitting) {
+    var btn = document.getElementById('submitBtn');
+    btn.disabled = isSubmitting;
+    btn.textContent = isSubmitting ? 'กำลังจอง...' : 'ยืนยันการจอง';
+  }
+
   function submitBooking() {
+    var name = document.getElementById('inputName').value.trim();
+    var phone = document.getElementById('inputPhone').value.trim();
+    if (!name || !phone) {
+      alert('กรุณากรอกชื่อและเบอร์โทร');
+      return;
+    }
+
+    setSubmitting(true);
     var payload = {
       date: selectedDate,
       time: selectedTime,
-      name: document.getElementById('inputName').value,
-      phone: document.getElementById('inputPhone').value,
-      note: document.getElementById('inputNote').value
+      name: name,
+      phone: phone,
+      note: document.getElementById('inputNote').value.trim()
     };
-    google.script.run.withSuccessHandler(handleBookResult).bookSlot(payload);
+    google.script.run
+      .withSuccessHandler(handleBookResult)
+      .withFailureHandler(function () {
+        setSubmitting(false);
+        alert('เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง');
+      })
+      .bookSlot(payload);
   }
 
   function handleBookResult(result) {
+    setSubmitting(false);
     if (result.ok) {
       document.getElementById('bookingView').style.display = 'none';
       document.getElementById('successRef').textContent = result.ref;
-      document.getElementById('successDetail').textContent = selectedDate + '  ' + selectedTime;
+      document.getElementById('successDetail').textContent = selectedLabel + '  ' + selectedTime + ' น.';
       document.getElementById('successView').style.display = 'block';
     } else if (result.reason === 'taken') {
       alert('คิวนี้เพิ่งถูกจองไปครับ');
       showMainView();
-      selectDate(selectedDate, document.querySelector('.date-chip.selected'));
+      selectDate(selectedDate, selectedLabel, document.querySelector('.date-chip.selected'));
     } else {
       alert('กรุณากรอกข้อมูลให้ครบถ้วน');
     }
