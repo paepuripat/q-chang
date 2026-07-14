@@ -25,6 +25,14 @@ const THAI_MONTHS_ = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ
 //   sheet.getRange(2, 2, sheet.getMaxRows() - 1, 2).setNumberFormat('@');
 // }
 
+// ===== WEB APP (doGet) =====
+function doGet() {
+  return HtmlService.createTemplateFromFile('Index')
+    .evaluate()
+    .setTitle(CONFIG.STUDIO_NAME)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
 // ===== SERVER API =====
 function getInitData() {
   const dates = [];

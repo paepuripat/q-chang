@@ -1,0 +1,120 @@
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    margin: 0;
+    padding: 16px;
+    background: #faf9f7;
+    color: #222;
+  }
+  header h1 {
+    font-size: 1.25rem;
+    margin: 0 0 16px;
+  }
+  #dates {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+  }
+  .date-chip {
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+    white-space: nowrap;
+    font-size: 0.9rem;
+  }
+  .date-chip.selected {
+    background: #222;
+    color: #fff;
+    border-color: #222;
+  }
+  #slots {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .slot-btn {
+    padding: 14px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    background: #fff;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  .slot-btn:disabled {
+    background: #eee;
+    color: #999;
+    cursor: not-allowed;
+  }
+  #status {
+    margin-top: 12px;
+    color: #666;
+    font-size: 0.9rem;
+  }
+</style>
+
+<header>
+  <h1 id="studioName">…</h1>
+</header>
+
+<div id="dates"></div>
+<div id="status"></div>
+<div id="slots"></div>
+
+<script>
+  var selectedDate = null;
+
+  function init() {
+    google.script.run.withSuccessHandler(renderDates).getInitData();
+  }
+
+  function renderDates(data) {
+    document.getElementById('studioName').textContent = data.studioName;
+
+    var container = document.getElementById('dates');
+    container.innerHTML = '';
+    data.dates.forEach(function (d) {
+      var chip = document.createElement('button');
+      chip.className = 'date-chip';
+      chip.textContent = d.label;
+      chip.onclick = function () { selectDate(d.date, chip); };
+      container.appendChild(chip);
+    });
+
+    if (data.dates.length > 0) {
+      selectDate(data.dates[0].date, container.firstChild);
+    }
+  }
+
+  function selectDate(dateStr, chipEl) {
+    selectedDate = dateStr;
+
+    var chips = document.querySelectorAll('.date-chip');
+    chips.forEach(function (c) { c.classList.remove('selected'); });
+    if (chipEl) chipEl.classList.add('selected');
+
+    document.getElementById('status').textContent = 'กำลังโหลด...';
+    document.getElementById('slots').innerHTML = '';
+    google.script.run.withSuccessHandler(renderSlots).getSlots(dateStr);
+  }
+
+  function renderSlots(slots) {
+    document.getElementById('status').textContent = '';
+    var container = document.getElementById('slots');
+    container.innerHTML = '';
+    slots.forEach(function (s) {
+      var btn = document.createElement('button');
+      btn.className = 'slot-btn';
+      btn.textContent = s.available ? s.time : s.time + ' — เต็ม';
+      btn.disabled = !s.available;
+      container.appendChild(btn);
+    });
+  }
+
+  init();
+</script>
