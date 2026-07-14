@@ -53,8 +53,35 @@ function getInitData() {
 
 function getSlots(dateStr) {
   return generateSlots_(dateStr).map(function (time) {
-    return { time: time, available: !isBooked_(dateStr, time) };
+    return { time: time, available: !isBooked_(dateStr, time) && !isPastSlot_(dateStr, time) };
   });
+}
+
+function bookSlot(payload) {
+  const date = payload && payload.date;
+  const time = payload && payload.time;
+  const name = payload && payload.name ? String(payload.name).trim() : '';
+  const phone = payload && payload.phone ? String(payload.phone).trim() : '';
+  const note = payload && payload.note ? String(payload.note).trim() : '';
+
+  if (!name || !phone || !isValidSlot_(date, time)) {
+    return { ok: false, reason: 'invalid' };
+  }
+
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+
+    if (isBooked_(date, time)) {
+      return { ok: false, reason: 'taken' };
+    }
+
+    const ref = generateRef_();
+    getSheet_().appendRow([new Date(), date, time, name, phone, note, ref]);
+    return { ok: true, ref: ref };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ===== SHEET HELPERS =====
@@ -95,6 +122,35 @@ function formatDateStr_(date) {
 
 function formatThaiLabel_(date) {
   return THAI_WEEKDAYS_[date.getDay()] + ' ' + date.getDate() + ' ' + THAI_MONTHS_[date.getMonth()];
+}
+
+function isPastSlot_(dateStr, timeStr) {
+  const now = new Date();
+  if (dateStr !== formatDateStr_(now)) return false;
+
+  const parts = timeStr.split(':');
+  const slotHour = parseInt(parts[0], 10);
+  const slotMinute = parseInt(parts[1], 10);
+  if (now.getHours() > slotHour) return true;
+  return now.getHours() === slotHour && now.getMinutes() >= slotMinute;
+}
+
+function isValidSlot_(dateStr, timeStr) {
+  if (!dateStr || !timeStr) return false;
+  if (generateSlots_(dateStr).indexOf(timeStr) === -1) return false;
+  if (isPastSlot_(dateStr, timeStr)) return false;
+
+  const today = new Date();
+  for (let i = 0; i < CONFIG.DAYS_AHEAD; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+    if (CONFIG.CLOSED_WEEKDAYS.indexOf(d.getDay()) !== -1) continue;
+    if (formatDateStr_(d) === dateStr) return true;
+  }
+  return false;
+}
+
+function generateRef_() {
+  return 'BK-' + Date.now().toString(36).toUpperCase();
 }
 
 // ===== CHECKPOINT 1 TEMP TEST (already run once — kept commented for reference/reuse) =====

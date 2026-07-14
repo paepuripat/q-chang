@@ -56,18 +56,96 @@
     color: #666;
     font-size: 0.9rem;
   }
+  #bookingView, #successView {
+    display: none;
+    margin-top: 20px;
+  }
+  #bookingView label {
+    display: block;
+    margin-top: 12px;
+    font-size: 0.9rem;
+  }
+  #bookingView input, #bookingView textarea {
+    width: 100%;
+    padding: 10px;
+    margin-top: 4px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-family: inherit;
+  }
+  .btn-primary {
+    margin-top: 16px;
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 8px;
+    background: #222;
+    color: #fff;
+    font-size: 1rem;
+    cursor: pointer;
+  }
+  .btn-secondary {
+    margin-top: 8px;
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  #bookingSummary {
+    font-size: 0.95rem;
+    color: #444;
+  }
+  #successView {
+    text-align: center;
+  }
+  #successRef {
+    font-size: 1.4rem;
+    font-weight: bold;
+    margin: 12px 0;
+  }
 </style>
 
-<header>
-  <h1 id="studioName">…</h1>
-</header>
+<div id="mainView">
+  <header>
+    <h1 id="studioName">…</h1>
+  </header>
 
-<div id="dates"></div>
-<div id="status"></div>
-<div id="slots"></div>
+  <div id="dates"></div>
+  <div id="status"></div>
+  <div id="slots"></div>
+</div>
+
+<div id="bookingView">
+  <div id="bookingSummary"></div>
+
+  <label>ชื่อ
+    <input type="text" id="inputName">
+  </label>
+  <label>เบอร์โทร
+    <input type="tel" id="inputPhone">
+  </label>
+  <label>โน้ตถึงช่างภาพ (ถ้ามี)
+    <textarea id="inputNote" rows="2"></textarea>
+  </label>
+
+  <button class="btn-primary" onclick="submitBooking()">ยืนยันการจอง</button>
+  <button class="btn-secondary" onclick="showMainView()">ย้อนกลับ</button>
+</div>
+
+<div id="successView">
+  <p>จองสำเร็จ!</p>
+  <div id="successRef"></div>
+  <div id="successDetail"></div>
+  <button class="btn-secondary" onclick="location.reload()">จองคิวอื่นเพิ่ม</button>
+</div>
 
 <script>
   var selectedDate = null;
+  var selectedTime = null;
 
   function init() {
     google.script.run.withSuccessHandler(renderDates).getInitData();
@@ -112,8 +190,53 @@
       btn.className = 'slot-btn';
       btn.textContent = s.available ? s.time : s.time + ' — เต็ม';
       btn.disabled = !s.available;
+      if (s.available) {
+        btn.onclick = function () { openBookingForm(s.time); };
+      }
       container.appendChild(btn);
     });
+  }
+
+  function openBookingForm(time) {
+    selectedTime = time;
+    document.getElementById('bookingSummary').textContent = selectedDate + '  ' + time;
+    document.getElementById('inputName').value = '';
+    document.getElementById('inputPhone').value = '';
+    document.getElementById('inputNote').value = '';
+
+    document.getElementById('mainView').style.display = 'none';
+    document.getElementById('bookingView').style.display = 'block';
+  }
+
+  function showMainView() {
+    document.getElementById('bookingView').style.display = 'none';
+    document.getElementById('mainView').style.display = 'block';
+  }
+
+  function submitBooking() {
+    var payload = {
+      date: selectedDate,
+      time: selectedTime,
+      name: document.getElementById('inputName').value,
+      phone: document.getElementById('inputPhone').value,
+      note: document.getElementById('inputNote').value
+    };
+    google.script.run.withSuccessHandler(handleBookResult).bookSlot(payload);
+  }
+
+  function handleBookResult(result) {
+    if (result.ok) {
+      document.getElementById('bookingView').style.display = 'none';
+      document.getElementById('successRef').textContent = result.ref;
+      document.getElementById('successDetail').textContent = selectedDate + '  ' + selectedTime;
+      document.getElementById('successView').style.display = 'block';
+    } else if (result.reason === 'taken') {
+      alert('คิวนี้เพิ่งถูกจองไปครับ');
+      showMainView();
+      selectDate(selectedDate, document.querySelector('.date-chip.selected'));
+    } else {
+      alert('กรุณากรอกข้อมูลให้ครบถ้วน');
+    }
   }
 
   init();
